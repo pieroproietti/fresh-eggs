@@ -1,5 +1,6 @@
-# la password SourceForge non deve mai finire nel repo
+# SourceForge password file must never be committed
 .sf-passwd.txt
 
-# AppImage downloaded by fresh-eggs.sh --gui
-/penguins-gui.AppImage
+# Locally downloaded universal installers
+/eggs-setup
+/eggs-setup-*

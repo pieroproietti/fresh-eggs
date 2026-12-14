@@ -4,8 +4,10 @@
 
 # SUPPORTED DISTROS
 
-These are historical remastering notes from 2025. For the distributions handled
-by the current installer, see the cases in [penguins-eggs/install.sh](./penguins-eggs/install.sh).
+These are historical remastering notes from 2025. With the universal pure-Go
+static installer (`eggs-setup`) bootstrapped by [fresh-eggs.sh](./fresh-eggs.sh),
+Penguins' Eggs runs natively on any Linux distribution (`glibc` and `musl`) for
+`amd64`, `arm64`, and `riscv64`.
 
 I just take the list from [distrowatch](https://distrowatch.com/), to get an idea where we are.
 

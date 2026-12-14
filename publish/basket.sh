@@ -1,61 +1,42 @@
 #!/bin/bash
+set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/../penguins-gui/stage-gui-appimage.sh" || exit 1
-source "${SCRIPT_DIR}/common.sh" || exit 1
+# shellcheck source=./common.sh
+source "${SCRIPT_DIR}/common.sh"
+
+parse_publish_args "$@"
 
 # --- CONFIGURATION ---
-DEST_BASE_DIR="/home/artisan/basket/packages"
+BASKET_USER="${BASKET_USER:-artisan}"
+BASKET_HOST="${BASKET_HOST:-penguins-eggs.net}"
+BASKET_DEST_DIR="${BASKET_DEST_DIR:-/home/artisan/basket/packages}"
 
-# Create the temporary staging area
-STAGE_BASE="/tmp/local_stage_$$"
-mkdir -p "$STAGE_BASE" || exit 1
-trap 'rm -rf "$STAGE_BASE"' EXIT
-
-# Complete the download before modifying destinations.
-if ! stage_gui_appimage "${STAGE_BASE}/appimage"; then
-    echo "❌ Failed to download penguins-gui AppImages. Exiting without syncing." >&2
-    exit 1
-fi
-REPOS["${STAGE_BASE}/appimage"]="appimage"
-
-# Ensure the final destination directory exists
-mkdir -p "$DEST_BASE_DIR"
-
-# --- REPOSITORY LOOP ---
-for SRC_DIR in "${!REPOS[@]}"; do
-    DEST_SUBDIR="${REPOS[$SRC_DIR]}"
-    
-    if [ ! -d "$SRC_DIR" ]; then
-        echo "⚠️  Skipped: $SRC_DIR (does not exist locally)"
-        continue
-    fi
-
-    echo "---------------------------------------------------"
-    echo "Inspecting source: $SRC_DIR"
-    
-    # Prepare the empty directory for mirroring
-    STAGE_DIR="${STAGE_BASE}/${DEST_SUBDIR}"
-    mkdir -p "$STAGE_DIR"
-
-    stage_packages "$SRC_DIR" "$STAGE_DIR" "$DEST_SUBDIR"
-
-    # Safety check: skip syncing if staging is empty
-    if [ -z "$(ls -A "$STAGE_DIR")" ]; then
-        echo "⚠️  No packages found to upload for $DEST_SUBDIR. Skipping sync."
-        continue
-    fi
-
-    # Create the final destination subdirectory if it does not exist
-    mkdir -p "${DEST_BASE_DIR}/${DEST_SUBDIR}"
-
-    # --- MIRROR USING RSYNC --DELETE ---
-    echo "🚀 Syncing locally (copying new files, deleting old files)..."
-    rsync -avP --delete "${STAGE_DIR}/" "${DEST_BASE_DIR}/${DEST_SUBDIR}/"
-
-done
+STAGE_DIR="$(mktemp -d "/tmp/basket_stage_XXXXXX")"
+trap 'rm -rf "$STAGE_DIR"' EXIT
 
 echo "---------------------------------------------------"
-echo "🧹 Cleaning up the temporary staging area..."
+echo "📦 Staging universal packages from: ${EGGS_REPO_DIR}"
+stage_universal_packages "$STAGE_DIR" "README.html"
 
-echo "✅ Local mirror fully synchronized at ${DEST_BASE_DIR}."
+if [[ -z "$(ls -A "$STAGE_DIR")" ]]; then
+    echo "❌ Error: Staging directory is empty. Aborting sync." >&2
+    exit 1
+fi
+
+echo "---------------------------------------------------"
+if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "🔍 Dry-run: previewing sync to ${BASKET_USER}@${BASKET_HOST}:${BASKET_DEST_DIR}/ ..."
+else
+    echo "🚀 Syncing universal packages to ${BASKET_USER}@${BASKET_HOST}:${BASKET_DEST_DIR}/ ..."
+fi
+
+rsync -avzP --delete "${RSYNC_EXTRA_ARGS[@]}" \
+    "${STAGE_DIR}/" "${BASKET_USER}@${BASKET_HOST}:${BASKET_DEST_DIR}/"
+
+echo "---------------------------------------------------"
+if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "✅ Dry-run completed (no remote changes made)."
+else
+    echo "✅ Basket mirror fully synchronized at https://penguins-eggs.net/basket/packages/"
+fi
